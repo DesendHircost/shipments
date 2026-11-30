@@ -7,10 +7,307 @@
   <meta name="theme-color" content="#f5f5ef">
   <meta name="referrer" content="no-referrer">
   <title>Мониторинг поставок · Hircost / Lancet</title>
-  <link rel="stylesheet" href="./style.css">
+  <style>:root {
+  color-scheme: light;
+  --paper: #f5f5ef;
+  --surface: #fffef9;
+  --ink: #1d3027;
+  --muted: #56665d;
+  --line: #cdd4c9;
+  --brand: #174b3c;
+  --hero: #1c493b;
+  --hero-ink: #f5faf2;
+  --hero-muted: #cfddcf;
+  --accent: #def49f;
+  --tone: #334e41;
+  --tone-bg: #edf0e9;
+  --focus: #2866b2;
+  --ease: cubic-bezier(.16, 1, .3, 1);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+html[data-section="packing"] {
+  --hero: #4d3c28;
+  --hero-muted: #e3d9c8;
+  --accent: #ffda97;
+}
+
+html[data-section="accessories"] {
+  --hero: #293f50;
+  --hero-muted: #d4e1e8;
+  --accent: #b4e5ed;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, p, dl, dd { margin: 0; }
+button, input, select { font-family: inherit; }
+body, h1, h2, p, dl, dd { margin: 0; }
+button, input, select { font: inherit; }
+button, select, summary { cursor: pointer; }
+button, input, select, summary { -webkit-tap-highlight-color: transparent; }
+button { color: inherit; }
+button:disabled, select:disabled, input:disabled { cursor: default; opacity: .6; }
+button:active:not(:disabled), summary:active { transform: translateY(1px); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+[hidden], #refresh[hidden] { display: none; }
+.symbols { position: absolute; width: 0; height: 0; overflow: hidden; }
+.sr, .skip-link:not(:focus) {
+  position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden;
+  clip-path: inset(50%); white-space: nowrap;
+}
+.skip-link:focus {
+  position: fixed; z-index: 5; top: 8px; left: 8px; padding: 12px 16px;
+  border-radius: 8px; color: var(--ink); background: var(--surface);
+}
+.frame { width: min(calc(100% - 32px), 1120px); margin-inline: auto; }
+.icon {
+  display: block; flex: none; width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.75;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.masthead { background: var(--surface); border-bottom: 1px solid var(--line); }
+.masthead-inner {
+  min-height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.wordmark { display: inline-flex; align-items: center; gap: 8px; font-weight: 730; font-size: 17px; letter-spacing: -.05em; }
+.wordmark i { color: #728375; font-weight: 400; font-style: normal; }
+.monogram { display: block; width: 30px; height: 30px; color: var(--brand); }
+.view-mode { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.view-mode .icon { width: 15px; height: 15px; }
+
+.section-nav {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  position: fixed; isolation: isolate; z-index: 3; inset: auto 0 0;
+  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+  border-top: 1px solid var(--line); background: var(--surface);
+}
+.section-nav button {
+  min-width: 0; min-height: 52px; display: flex; flex-direction: column; justify-content: center;
+  align-items: center; gap: 3px; padding: 4px 8px; border: none; border-radius: 8px;
+  color: var(--muted); background: transparent; font-size: 12px; line-height: 1.25; font-weight: 600;
+}
+.section-nav button[aria-pressed="true"] { color: var(--brand); background: #e6eddd; }
+.main { padding-block: 16px calc(92px + env(safe-area-inset-bottom)); }
+
+.overview {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: 20px; border-radius: 16px; color: var(--hero-ink); background: var(--hero);
+}
+.overview-intro { position: relative; isolation: isolate; padding-bottom: 20px; }
+.context { color: var(--hero-muted); font-size: 13px; font-weight: 550; }
+.section-heading { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+h1, h2 { line-height: 1.12; letter-spacing: -.048em; }
+h1 { font-size: clamp(35px, 6.6vw, 74px); font-weight: 620; }
+h1:focus { outline: none; }
+.section-total {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--hero-muted) 50%, transparent); border-radius: 6px;
+  font-size: 13px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums;
+}
+.route {
+  position: absolute; z-index: -1; pointer-events: none; max-width: none;
+  inset: -32px -40px auto auto; width: 44%; height: 124px; color: var(--accent); opacity: .32;
+  mask-image: linear-gradient(to right, transparent, #000 42%);
+}
+#metrics {
+  position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: 1px solid color-mix(in srgb, var(--hero-muted) 35%, transparent);
+  padding-top: 16px;
+}
+.metric { display: flex; flex-direction: column; min-width: 0; gap: 4px; }
+.metric + .metric {
+  padding-inline-start: clamp(8px, 2vw, 24px);
+  border-inline-start: 1px solid color-mix(in srgb, var(--hero-muted) 32%, transparent);
+}
+.metric-label { order: 1; color: var(--hero-muted); font-size: clamp(11px, 2.8vw, 14px); line-height: 1.25; overflow-wrap: anywhere; }
+.metric-value {
+  order: 0; color: var(--hero-ink); font-size: clamp(28px, 4.8vw, 48px); font-weight: 570;
+  line-height: 1; letter-spacing: -.055em; font-variant-numeric: tabular-nums;
+}
+.metric:first-child .metric-value { color: var(--accent); }
+.sync-info { display: flex; flex-wrap: wrap; align-items: baseline; gap: 1px 8px; }
+.sync {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 44px; color: var(--muted); font-size: 12px; padding-block: 4px;
+}
+#sync-status { font-weight: 600; }
+#sync-status::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-inline-end: 7px;
+  border-radius: 50%; vertical-align: 1px; background: #79847b;
+}
+html[data-sync="ready"] #sync-status::before { background: #46805e; }
+html[data-sync="waiting"] #sync-status::before, html[data-sync="loading"] #sync-status::before { background: #947022; }
+html[data-sync="error"] #sync-status { color: #843b2e; }
+html[data-sync="error"] #sync-status::before { background: #a64731; }
+#sync-time { font-variant-numeric: tabular-nums; }
+#refresh {
+  display: grid; place-items: center; flex: none; width: 44px; height: 44px; padding: 0;
+  border: none; border-radius: 8px; background: transparent; color: var(--brand);
+}
+#refresh:disabled .icon { animation: spin 1.4s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.register { margin-top: 16px; }
+.register-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+h2 { font-size: clamp(24px, 3vw, 34px); font-weight: 620; }
+#result-count { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.tools {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(112px, 38%);
+  gap: 8px; margin-block: 12px;
+}
+.search, .filter { display: flex; min-width: 0; align-items: center; border: 1px solid #bdc9bf; border-radius: 8px; background: var(--surface); }
+.search { padding-inline: 10px; gap: 6px; }
+.search .icon { width: 17px; height: 17px; color: var(--muted); }
+.search input, .filter select { height: 44px; width: 100%; min-width: 0; border: 0; color: var(--ink); background: transparent; font-size: 16px; }
+.search input { padding: 0; }
+.search input::placeholder { color: var(--muted); opacity: 1; font-size: 13px; }
+.search:focus-within, .filter:focus-within { outline: 3px solid var(--focus); outline-offset: 2px; }
+.search input:focus, .filter select:focus { outline: none; }
+.filter { position: relative; }
+.filter select { padding: 0 24px 0 10px; appearance: none; font-size: 14px; text-overflow: ellipsis; }
+.filter::after, .record summary::after {
+  content: ""; width: 7px; height: 7px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.filter::after { position: absolute; right: 12px; pointer-events: none; color: var(--muted); margin-top: -3px; }
+.filter select { appearance: none; padding-inline: 10px 28px; text-overflow: ellipsis; }
+.filter { position: relative; }
+.tools :disabled { color: var(--muted); cursor: default; }
+.records { border-block: 1px solid var(--line); }
+.empty { padding: 24px 8px; color: var(--muted); font-size: 15px; }
+.record { min-width: 0; border-bottom: 1px solid var(--line); scroll-margin-block: 16px 80px; }
+.record:last-child { border-bottom: none; }
+.record summary {
+  min-height: 68px; display: grid; align-items: center; grid-template-columns: minmax(0, 1fr) auto 8px;
+  gap: 8px; padding: 12px 4px; list-style: none;
+}
+.record summary::-webkit-details-marker { display: none; }
+.record summary::after { color: var(--muted); transition: transform .2s var(--ease); margin-top: -3px; }
+.record[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.record-main { display: grid; min-width: 0; gap: 3px; }
+.record-title { display: block; color: var(--ink); font-size: 16px; line-height: 1.35; font-weight: 630; overflow-wrap: anywhere; }
+.record-meta { display: block; color: var(--muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.status {
+  display: inline-flex; align-items: center; justify-content: center;
+  justify-self: end; max-width: 96px; padding: 3px 7px; border-radius: 6px;
+  color: var(--tone); background: var(--tone-bg); font-size: 11px;
+  line-height: 1.3; font-weight: 610; text-align: center; overflow-wrap: anywhere;
+}
+.status[data-tone="moving"] { --tone: #24586f; --tone-bg: #e1eef3; }
+.status[data-tone="done"] { --tone: #2d5842; --tone-bg: #e1eddf; }
+.status[data-tone="waiting"] { --tone: #745019; --tone-bg: #f5eacb; }
+.status[data-tone="late"] { --tone: #7e392a; --tone-bg: #f6e4dc; }
+.record[open] { background: var(--surface); }
+.record-fields {
+  display: grid; grid-template-columns: minmax(84px, .8fr) minmax(0, 1.2fr);
+  align-items: baseline; gap: 6px 12px; padding: 4px 12px 16px;
+  font-size: 14px; overflow-wrap: anywhere;
+}
+.record-fields > div { display: contents; }
+.record-fields dt { color: var(--muted); }
+.record-fields dd { color: var(--ink); white-space: pre-line; }
+.load-more {
+  min-height: 44px; display: block; margin: 16px auto; padding: 8px 18px; border: 1px solid var(--line);
+  border-radius: 8px; color: var(--brand); background: var(--surface); font: inherit; font-size: 14px; font-weight: 600;
+}
+button, select { cursor: pointer; }
+button:disabled { cursor: default; opacity: .65; }
+button:active:not(:disabled), .record summary:active { opacity: .82; }
+
+dialog.access-dialog {
+  width: min(420px, calc(100% - 32px)); max-height: calc(100% - 40px); margin: auto;
+  padding: clamp(20px, 4vw, 32px); border: 1px solid #bdc9bf; border-radius: 16px;
+  color: var(--ink); background: var(--surface); box-shadow: 0 16px 48px #15291b26;
+}
+.access-dialog::backdrop { background: #1323199e; }
+.access-dialog form { display: grid; gap: 14px; }
+.access-dialog h2 { font-size: 28px; }
+.access-dialog p, .access-dialog label { font-size: 14px; }
+.access-dialog label { display: grid; gap: 6px; font-weight: 580; }
+.access-dialog input {
+  width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #9daea1;
+  border-radius: 7px; color: var(--ink); background: var(--surface); font-size: 16px;
+}
+.access-dialog button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 7px; font-weight: 600; color: var(--surface); background: var(--brand); }
+.access-dialog button[type="button"] { color: var(--brand); border: 1px solid var(--line); background: var(--surface); }
+.access-dialog [role="alert"] { color: #8b3329; }
+.access-dialog [role="alert"]:empty { display: none; }
+
+@media (hover: hover) {
+  .section-nav button:hover:not([aria-pressed="true"]), #refresh:hover, .record summary:hover, .load-more:hover { background: #e9ede3; }
+  .access-dialog button[type="submit"]:hover:not(:disabled) { background: #25604d; }
+  .access-dialog button[type="button"]:hover { background: #e9ede3; }
+}
+@media (min-width: 600px) {
+  .frame { width: min(calc(100% - 64px), 1120px); }
+  .main { padding-top: 24px; }
+  .overview { padding: 24px 32px; }
+  .overview-intro { padding-bottom: 24px; }
+  .route { width: 260px; height: 170px; inset: -48px -48px auto auto; opacity: .54; }
+  .tools { grid-template-columns: minmax(0, 1fr) minmax(158px, 24%); gap: 12px; }
+  .record summary { padding: 14px 12px; gap: 16px; }
+  .record-fields { max-width: 720px; padding-inline: 16px; }
+  .status { max-width: 220px; font-size: 12px; padding: 4px 8px; }
+}
+@media (min-width: 820px) {
+  .masthead-inner { min-height: 70px; }
+  .wordmark { font-size: 19px; }
+  .section-nav {
+    position: static; display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--paper);
+  }
+  .section-nav button { flex-direction: row; gap: 8px; padding: 6px 12px; min-height: 36px; font-size: 14px; }
+  .section-nav .icon { width: 17px; height: 17px; }
+  .main { padding-block: 32px 64px; }
+  .overview { padding: 32px 40px; }
+  .overview-intro { padding-bottom: 24px; }
+  .section-heading { gap: 16px; }
+  .section-total { min-height: 30px; padding-inline: 9px; font-size: 16px; }
+  .route { width: 340px; height: 200px; inset: -56px -32px auto auto; }
+  #metrics { padding-top: 20px; }
+  .metric { gap: 6px; }
+  .metric + .metric { padding-inline-start: 28px; }
+  .sync { justify-content: flex-end; }
+  .register { margin-top: 12px; }
+  .tools { margin-block: 16px; }
+  .search { padding-inline: 14px; gap: 8px; }
+  .filter select { padding-inline-start: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms; animation-iteration-count: 1; transition-duration: .01ms; }
+}
+
+.packing-period {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) 44px;
+  align-items: center; gap: 4px; margin-block: 16px 8px; color: #493822;
+}
+.packing-period[hidden] { display: none; }
+.packing-period button, .packing-period select {
+  min-height: 44px; min-width: 0; border: 1px solid #cabfae; border-radius: 8px;
+  color: inherit; background: var(--surface); font-size: 14px; font-weight: 600;
+}
+.packing-period select { width: 100%; padding-inline: 8px; }
+#week-prev, #week-next { font-size: 24px; line-height: 1; }
+#week-current { grid-column: 1/-1; justify-self: start; border: 0; padding-inline: 4px; background: transparent; }
+.packing-day { margin-block: 16px 20px; }
+.packing-day h3 {
+  margin: 0; padding: 8px 12px; display: flex; align-items: baseline; gap: 8px;
+  font-size: 16px; line-height: 1.35; color: #483823; background: #ede8dd; border-radius: 6px;
+}
+.packing-day h3 small { margin-inline-start: auto; font-size: 12px; font-weight: 550; }
+@media (min-width: 600px) {
+  .packing-period { grid-template-columns: 44px minmax(190px,320px) 44px auto; }
+  #week-current { grid-column: auto; margin-inline-start: 12px; }
+}
+</style>
   <script type="application/json" id="monitor-data"></script>
-  <script defer src="./unlock.js"></script>
-  <script defer src="./view.js"></script>
+  
+  
 </head>
 <body>
   <a class="skip-link" href="#section-title">Перейти к сводке</a>
@@ -95,5 +392,492 @@
       <noscript><p class="empty">Чтобы открыть разделы и посмотреть записи, включите JavaScript в браузере.</p></noscript>
     </section>
   </main>
-</body>
+<script>(() => {
+  'use strict';
+  const encoder = new TextEncoder();
+  const bytes = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
+  let credential;
+  let lastEnvelope;
+  let lastData;
+
+  async function decrypt(envelope, material) {
+    const params = {name:'PBKDF2', salt:bytes(envelope.salt), iterations:600000, hash:'SHA-256'};
+    const key = await crypto.subtle.deriveKey(params, material, {name:'AES-GCM',length:256}, false, ['decrypt']);
+    const data = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(envelope.iv), additionalData:encoder.encode(envelope.format)},
+      key, bytes(envelope.ciphertext));
+    return JSON.parse(new TextDecoder().decode(data));
+  }
+
+  function prompt(envelope) {
+    return new Promise((resolve,reject) => {
+      const dialog = document.createElement('dialog');
+      dialog.className = 'access-dialog';
+      dialog.setAttribute('aria-labelledby','access-title');
+      dialog.innerHTML = '<form><h2 id="access-title">Доступ к сводке</h2><p>Введите пароль, который вам передал коллега.</p>'
+        + '<label>Пароль<input type="password" autocomplete="current-password" required autofocus></label>'
+        + '<p role="alert"></p><button type="submit">Открыть сводку</button><button type="button">Закрыть</button></form>';
+      document.body.append(dialog);
+      let closed = false;
+      function close() {
+        closed = true;
+        dialog.close();
+        dialog.remove();
+      }
+      function cancel() {
+        close();
+        reject(new DOMException('Просмотр закрыт','AbortError'));
+      }
+      dialog.addEventListener('cancel', event => {event.preventDefault(); cancel()});
+      dialog.querySelector('[type=button]').onclick = cancel;
+      dialog.querySelector('form').onsubmit = async event => {
+        event.preventDefault();
+        const button = dialog.querySelector('[type=submit]');
+        const input = dialog.querySelector('input');
+        if (button.disabled) return;
+        button.disabled = true;
+        dialog.querySelector('[role=alert]').textContent = 'Проверяем пароль…';
+        try {
+          const material = await crypto.subtle.importKey('raw',encoder.encode(input.value),'PBKDF2',false,['deriveKey']);
+          const data = await decrypt(envelope,material);
+          if (closed) return;
+          credential = material;
+          close();
+          resolve(data);
+        } catch {
+          if (closed) return;
+          dialog.querySelector('[role=alert]').textContent = 'Не удалось открыть сводку. Проверьте пароль.';
+          button.disabled = false;
+          input.select();
+          input.focus();
+        }
+      };
+      dialog.showModal();
+    });
+  }
+
+  window.MonitorAccess = {async open(envelope) {
+    if (!window.crypto?.subtle) throw new Error('Для защищённой сводки требуется HTTPS.');
+    if (envelope.format !== 'hc-monitor-encrypted-v1' || bytes(envelope.salt).length !== 16 || bytes(envelope.iv).length !== 12)
+      throw new Error('Повреждён формат сводки.');
+    if (lastEnvelope === envelope.ciphertext) return lastData;
+    if (credential) {
+      try {
+        lastData = await decrypt(envelope,credential);
+        lastEnvelope = envelope.ciphertext;
+        return lastData;
+      } catch { credential = null; }
+    }
+    lastData = await prompt(envelope);
+    lastEnvelope = envelope.ciphertext;
+    return lastData;
+  }};
+})();
+</script>
+<script>'use strict';
+
+(() => {
+  const byId = id => document.getElementById(id);
+  const records = byId('records');
+  const search = byId('search');
+  const filter = byId('status-filter');
+  const refreshButton = byId('refresh');
+  const mode = document.documentElement.dataset.mode || 'pages';
+  const navigation = [...document.querySelectorAll('button[data-section]')];
+  const pageSize = 30;
+  const sections = {
+    shipments: {
+      key: 'shipments', title: 'Отгрузки', search: 'Найти спецификацию, маршрут, товар…',
+      metrics: [['В пути', 'moving'], ['Приняты', 'done'], ['Задерживаются', 'late']],
+    },
+    packing: {
+      key: 'tasks', title: 'Упаковка', search: 'Найти фабрику, задание, бренд…',
+      metrics: [['Запланировано', 'waiting'], ['В работе', 'moving'], ['Обработано', 'done']],
+    },
+    accessories: {
+      key: 'accessories', title: 'Аксессуары', search: 'Найти товар, заказ, направление…',
+      metrics: [['В пути', 'moving'], ['Не отправлено', 'waiting'], ['Принято', 'done']],
+    },
+  };
+  const sectionState = Object.fromEntries(Object.keys(sections).map(key =>
+    [key, {query: '', status: '', limit: pageSize, opened: new Set()}]));
+  const timestamp = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const normal = value => value.toLocaleLowerCase('ru').replace(/ё/g, 'е').trim();
+  let section = 'shipments';
+  let snapshot = null;
+  let activeRows = [];
+  let lastResponse = '';
+  let busy = false;
+  let cancelledUnlock = false;
+  const weekSelect = byId('week-select');
+  const weekDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+  const moscowDay = new Intl.DateTimeFormat('sv-SE', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Moscow'});
+  let selectedWeek = null;
+  if (mode === 'pages') {
+    const requested = new URLSearchParams(location.search).get('week');
+    if (requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && monday(requested) === requested) selectedWeek = requested;
+  }
+
+  function calendarDate(iso) {
+    return new Date(iso+'T00:00:00Z');
+  }
+
+  function shiftDay(iso, days) {
+    const date = calendarDate(iso);
+    date.setUTCDate(date.getUTCDate()+days);
+    return date.toISOString().slice(0,10);
+  }
+
+  function monday(iso) {
+    const date = calendarDate(iso);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(date.getTime())) return 'undated';
+    return shiftDay(iso, -((date.getUTCDay()+6)%7));
+  }
+
+  function currentWeek() {
+    return monday(moscowDay.format(new Date()));
+  }
+
+  function weekLabel(key) {
+    const start = calendarDate(key);
+    const end = calendarDate(shiftDay(key,6));
+    return weekDate.formatRange ? weekDate.formatRange(start,end) : weekDate.format(start)+' – '+weekDate.format(end);
+  }
+
+  function packingRows(rows) {
+    const current = currentWeek();
+    const selected = selectedWeek || current;
+    const weeks = new Map([[current,0],[selected,0]]);
+    const result = [];
+    for (const row of rows) {
+      const key = monday(row.date);
+      weeks.set(key, (weeks.get(key) || 0)+1);
+      if (key === selected) result.push(row);
+    }
+    const options = [...weeks.keys()].sort((a,b) => a === b ? 0 : a === 'undated' ? 1 : b === 'undated' ? -1 : b.localeCompare(a));
+    weekSelect.replaceChildren(...options.map(key => {
+      const label = key === 'undated' ? 'Без даты' : weekLabel(key);
+      return new Option(label+' · '+weeks.get(key), key);
+    }));
+    weekSelect.value = selected;
+    byId('week-prev').disabled = byId('week-next').disabled = selected === 'undated';
+    byId('week-current').hidden = selected === current;
+    return result;
+  }
+
+  function changeWeek(key) {
+    selectedWeek = key === currentWeek() ? null : key;
+    if (mode === 'pages') {
+      const url = new URL(location.href);
+      if (selectedWeek && key !== 'undated') url.searchParams.set('week', key);
+      else url.searchParams.delete('week');
+      history.replaceState(null, '', url);
+    }
+    paintSection();
+  }
+  weekSelect.addEventListener('change', () => changeWeek(weekSelect.value));
+  byId('week-prev').addEventListener('click', () => changeWeek(shiftDay(weekSelect.value,-7)));
+  byId('week-next').addEventListener('click', () => changeWeek(shiftDay(weekSelect.value,7)));
+  byId('week-current').addEventListener('click', () => {changeWeek(currentWeek()); weekSelect.focus()});
+
+  function element(tag, className, content) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+
+  function statusTone(status) {
+    const s = normal(status);
+    if (s.startsWith('в пути') || s === 'в дороге' || s === 'в работе') return 'moving';
+    if (['принято', 'принята', 'доставлено', 'обработано'].includes(s)) return 'done';
+    if (['задерживается', 'просрочено'].includes(s)) return 'late';
+    if (['запланировано', 'не отправлено', 'в подготовке'].includes(s)) return 'waiting';
+    return 'neutral';
+  }
+
+  function validate(data) {
+    if (data?.schemaVersion !== 1 || !data.sections ||
+        !(data.updatedAt === null || (typeof data.updatedAt === 'string' && Number.isFinite(Date.parse(data.updatedAt))))) {
+      throw new Error('snapshot');
+    }
+    for (const {key} of Object.values(sections)) {
+      const rows = data.sections[key];
+      if (!Array.isArray(rows)) throw new Error('snapshot');
+      const ids = new Set();
+      for (const row of rows) {
+        if (!row || !['id','title','subtitle','brand','status','date'].every(k => typeof row[k] === 'string') ||
+            !row.id || ids.has(row.id) || !Array.isArray(row.fields) || !row.fields.every(pair =>
+              Array.isArray(pair) && pair.length === 2 && pair.every(value => typeof value === 'string'))) {
+          throw new Error('snapshot');
+        }
+        ids.add(row.id);
+      }
+    }
+    return data;
+  }
+
+  function showPlaceholder(message) {
+    records.replaceChildren(element('p', 'empty', message));
+    byId('result-count').textContent = '';
+  }
+
+  function recordNode(row) {
+    const details = element('details', 'record');
+    details.dataset.id = row.id;
+    details.open = sectionState[section].opened.has(row.id);
+    const summary = element('summary');
+    const main = element('span', 'record-main');
+    main.append(element('strong', 'record-title', row.title));
+    const meta = [];
+    if (row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
+    if (row.subtitle) meta.push(row.subtitle);
+    if (section !== 'packing' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+      const date = row.date.split('-').reverse().join('.');
+      if (!row.subtitle.includes(date)) meta.push('План ' + date);
+    }
+    if (meta.length) main.append(element('span', 'record-meta', meta.join(' · ')));
+    const status = element('span', 'status', row.status || 'Без статуса');
+    status.dataset.tone = statusTone(row.status);
+    summary.append(main, status);
+    details.append(summary);
+    const list = element('dl', 'record-fields');
+    for (const [label, value] of row.fields) {
+      if (!value.trim()) continue;
+      const field = element('div');
+      field.append(element('dt', '', label), element('dd', '', value));
+      list.append(field);
+    }
+    details.append(list.childElementCount ? list : element('p', 'empty', 'Дополнительные сведения не указаны.'));
+    return details;
+  }
+
+  function paintList() {
+    if (!snapshot) return;
+    const state = sectionState[section];
+    const words = normal(state.query).split(/\s+/).filter(Boolean);
+    const filtered = activeRows.filter(({row, searchable}) =>
+      (!state.status || (row.status || 'Без статуса') === state.status) && words.every(word => searchable.includes(word)));
+    if (!filtered.length) {
+      showPlaceholder(activeRows.length ? 'Совпадений нет. Измените запрос или статус.' :
+        section === 'packing' && weekSelect.value !== 'undated' ? 'На эту неделю упаковка не запланирована.' : 'В этом разделе пока нет записей.');
+      byId('result-count').textContent = 'Записей: 0';
+      if (section === 'packing' && !activeRows.length && weekSelect.value !== 'undated') {
+        const selected = calendarDate(weekSelect.value);
+        const nearest = Array.from(new Set(snapshot.sections.tasks.map(row => monday(row.date))))
+          .filter(key => key !== 'undated')
+          .sort((a,b) => Math.abs(calendarDate(a)-selected) - Math.abs(calendarDate(b)-selected))[0];
+        if (nearest) {
+          const jump = element('button','load-more','Открыть '+weekLabel(nearest));
+          jump.type = 'button';
+          jump.onclick = () => {changeWeek(nearest); weekSelect.focus()};
+          records.append(jump);
+        }
+      }
+      return;
+    }
+    const focused = document.activeElement.closest('details.record')?.dataset.id;
+    const visible = section === 'packing' ? filtered : filtered.slice(0, state.limit);
+    const fragment = document.createDocumentFragment();
+    if (section === 'packing') {
+      const days = new Map();
+      for (const {row} of visible) {
+        if (!days.has(row.date)) days.set(row.date, []);
+        days.get(row.date).push(row);
+      }
+      for (const day of [...days.keys()].sort()) {
+        const group = element('section','packing-day');
+        const label = weekSelect.value === 'undated' ? 'Без даты' : dayHeading.format(calendarDate(day));
+        const heading = element('h3','',label[0].toLocaleUpperCase('ru')+label.slice(1));
+        if (day === moscowDay.format(new Date())) heading.append(element('small','','Сегодня'));
+        group.append(heading, ...days.get(day).map(recordNode));
+        fragment.append(group);
+      }
+    } else {
+      for (const {row} of visible) fragment.append(recordNode(row));
+    }
+    if (visible.length < filtered.length) {
+      const more = element('button', 'load-more', 'Показать ещё ' + Math.min(pageSize, filtered.length - visible.length));
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        state.limit += pageSize;
+        paintList();
+        records.querySelectorAll('.record summary')[visible.length]?.focus({preventScroll:true});
+      });
+      fragment.append(more);
+    }
+    records.replaceChildren(fragment);
+    if (focused) {
+      [...records.querySelectorAll('.record')].find(node => node.dataset.id === focused)?.querySelector('summary')?.focus({preventScroll:true});
+    }
+    byId('result-count').textContent = visible.length === filtered.length
+      ? 'Записей: ' + filtered.length
+      : 'Показано ' + visible.length + ' из ' + filtered.length;
+  }
+
+  function paintSection() {
+    const config = sections[section];
+    const state = sectionState[section];
+    document.documentElement.dataset.section = section;
+    for (const button of navigation) button.setAttribute('aria-pressed', String(button.dataset.section === section));
+    byId('section-title').textContent = config.title;
+    search.placeholder = config.search;
+    search.value = state.query;
+    search.disabled = filter.disabled = !snapshot;
+    byId('packing-period').hidden = section !== 'packing' || !snapshot;
+    byId('register-heading').textContent = section === 'packing' ? 'Упаковка по неделям' : 'Записи';
+    document.querySelector('.context').textContent = section === 'packing'
+      ? (selectedWeek === 'undated' ? 'Без даты' : 'За выбранную неделю') : 'Мониторинг поставок';
+    if (!snapshot) return;
+
+    const order = {late:0, moving:1, waiting:2, neutral:3, done:4};
+    const rows = section === 'packing' ? packingRows(snapshot.sections.tasks) : snapshot.sections[config.key];
+    activeRows = rows.map(row => ({
+      row, tone: statusTone(row.status), searchable: normal([row.title,row.brand,row.subtitle,row.status,row.date,
+        ...row.fields.map(([label, value]) => label + ' ' + value)].join(' ')),
+    })).sort((a, b) => {
+      if (a.tone !== b.tone) return order[a.tone] - order[b.tone];
+      if (!a.row.date || !b.row.date) return Number(!a.row.date) - Number(!b.row.date);
+      return a.tone === 'done' ? b.row.date.localeCompare(a.row.date) : a.row.date.localeCompare(b.row.date);
+    });
+    const statuses = new Set(rows.map(row => row.status || 'Без статуса'));
+    if (state.status) statuses.add(state.status);
+    filter.replaceChildren(new Option('Все статусы', ''),
+      ...[...statuses].sort((a,b) => a.localeCompare(b, 'ru')).map(label => new Option(label, label)));
+    filter.value = state.status;
+    byId('section-count').textContent = String(rows.length);
+    byId('metrics').replaceChildren(...config.metrics.map(([label, tone]) => {
+      const metric = element('div', 'metric');
+      metric.dataset.tone = tone;
+      metric.append(element('span', 'metric-label', label),
+        element('strong', 'metric-value', activeRows.filter(row => row.tone === tone).length));
+      return metric;
+    }));
+    paintList();
+  }
+
+  function selectFromLocation() {
+    const name = location.hash.slice(1);
+    if (Object.hasOwn(sections, name)) section = name;
+    else if (!name) section = document.documentElement.dataset.start || 'shipments';
+    paintSection();
+  }
+  for (const button of navigation) button.addEventListener('click', () => {
+    if (section !== button.dataset.section) {
+      location.hash = button.dataset.section;
+      window.scrollTo(0, 0);
+    }
+  });
+  window.addEventListener('hashchange', selectFromLocation);
+  records.addEventListener('toggle', event => {
+    const row = event.target;
+    if (!row.matches('details.record')) return;
+    const opened = sectionState[section].opened;
+    if (row.open) opened.add(row.dataset.id);
+    else opened.delete(row.dataset.id);
+  }, true);
+  search.addEventListener('input', () => {
+    sectionState[section].query = search.value;
+    sectionState[section].limit = pageSize;
+    paintList();
+  });
+  filter.addEventListener('change', () => {
+    sectionState[section].status = filter.value;
+    sectionState[section].limit = pageSize;
+    paintList();
+  });
+
+  function setSync(text, state) {
+    byId('sync-status').textContent = text;
+    document.documentElement.dataset.sync = state;
+  }
+
+  function showStamp() {
+    const time = byId('sync-time');
+    time.textContent = snapshot.updatedAt ? timestamp.format(new Date(snapshot.updatedAt)) + ' МСК' : 'Дата не указана';
+    if (snapshot.updatedAt) time.setAttribute('datetime', snapshot.updatedAt);
+    else time.removeAttribute('datetime');
+    const labels = {snapshot:'Сохранённый срез', live:'Изменения на ПК', pages:'Изменения в данных'};
+    setSync(labels[mode] || labels.pages, 'ready');
+  }
+
+  async function applyResponse(source) {
+    if (source !== lastResponse || !snapshot) {
+      let data = JSON.parse(source);
+      if (data?.format === 'hc-monitor-encrypted-v1') data = await window.MonitorAccess.open(data);
+      snapshot = validate(data);
+      lastResponse = source;
+      paintSection();
+    }
+    showStamp();
+  }
+
+  async function refresh(manual = false) {
+    if (busy || (!manual && (document.hidden || cancelledUnlock))) return;
+    busy = true;
+    cancelledUnlock = false;
+    refreshButton.disabled = true;
+    records.setAttribute('aria-busy', String(!snapshot));
+    if (!snapshot || manual) setSync('Обновление…', 'loading');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const path = mode === 'live' ? location.pathname.replace(/\/$/, '') + '/data.json' : './data.json';
+      const response = await fetch(path, {cache:'no-store', signal:controller.signal});
+      if (!response.ok) throw new Error(response.status === 404 ? 'missing' : 'connection');
+      const source = await response.text();
+      clearTimeout(timer);
+      await applyResponse(source);
+    } catch (error) {
+      const waiting = !snapshot && mode === 'pages' && error.message === 'missing';
+      cancelledUnlock = error.name === 'AbortError' && !controller.signal.aborted;
+      if (cancelledUnlock) {
+        setSync('Доступ закрыт', 'locked');
+        if (!snapshot) showPlaceholder('Нажмите «Обновить», чтобы открыть сводку.');
+      } else if (waiting) {
+        setSync('Ожидаем выгрузку', 'waiting');
+        showPlaceholder('Данные появятся после первой выгрузки.');
+      } else {
+        setSync(snapshot ? 'Обновить не удалось · предыдущий срез' : 'Не удалось загрузить данные', 'error');
+        if (!snapshot) showPlaceholder('Проверьте подключение и нажмите «Обновить».');
+      }
+    } finally {
+      clearTimeout(timer);
+      busy = false;
+      refreshButton.disabled = false;
+      records.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function start() {
+    selectFromLocation();
+    const embedded = byId('monitor-data')?.textContent.trim();
+    refreshButton.hidden = mode === 'snapshot';
+    if (embedded) {
+      try {
+        await applyResponse(embedded);
+      } catch {
+        setSync('Не удалось прочитать срез', 'error');
+        showPlaceholder('Проверьте, что файл сводки передан целиком.');
+      }
+    }
+    records.setAttribute('aria-busy', 'false');
+    if (mode === 'snapshot') {
+      if (!embedded) {
+        setSync('Срез пуст', 'error');
+        showPlaceholder('В файле отсутствуют данные сводки.');
+      }
+      return;
+    }
+    refreshButton.addEventListener('click', () => refresh(true));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(() => refresh(), 60000);
+    if (!snapshot || mode === 'pages') await refresh();
+  }
+  start();
+})();
+</script></body>
 </html>

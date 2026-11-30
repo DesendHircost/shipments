@@ -41,6 +41,10 @@
   const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
   const moscowDay = new Intl.DateTimeFormat('sv-SE', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Moscow'});
   let selectedWeek = null;
+  if (mode === 'pages') {
+    const requested = new URLSearchParams(location.search).get('week');
+    if (requested && /^\d{4}-\d{2}-\d{2}$/.test(requested) && monday(requested) === requested) selectedWeek = requested;
+  }
 
   function calendarDate(iso) {
     return new Date(iso+'T00:00:00Z');
@@ -62,6 +66,12 @@
     return monday(moscowDay.format(new Date()));
   }
 
+  function weekLabel(key) {
+    const start = calendarDate(key);
+    const end = calendarDate(shiftDay(key,6));
+    return weekDate.formatRange ? weekDate.formatRange(start,end) : weekDate.format(start)+' – '+weekDate.format(end);
+  }
+
   function packingRows(rows) {
     const current = currentWeek();
     const selected = selectedWeek || current;
@@ -74,7 +84,7 @@
     }
     const options = [...weeks.keys()].sort((a,b) => a === b ? 0 : a === 'undated' ? 1 : b === 'undated' ? -1 : b.localeCompare(a));
     weekSelect.replaceChildren(...options.map(key => {
-      const label = key === 'undated' ? 'Без даты' : weekDate.formatRange(calendarDate(key),calendarDate(shiftDay(key,6)));
+      const label = key === 'undated' ? 'Без даты' : weekLabel(key);
       return new Option(label+' · '+weeks.get(key), key);
     }));
     weekSelect.value = selected;
@@ -85,6 +95,12 @@
 
   function changeWeek(key) {
     selectedWeek = key === currentWeek() ? null : key;
+    if (mode === 'pages') {
+      const url = new URL(location.href);
+      if (selectedWeek && key !== 'undated') url.searchParams.set('week', key);
+      else url.searchParams.delete('week');
+      history.replaceState(null, '', url);
+    }
     paintSection();
   }
   weekSelect.addEventListener('change', () => changeWeek(weekSelect.value));
@@ -180,7 +196,7 @@
           .filter(key => key !== 'undated')
           .sort((a,b) => Math.abs(calendarDate(a)-selected) - Math.abs(calendarDate(b)-selected))[0];
         if (nearest) {
-          const jump = element('button','load-more','Открыть '+weekDate.formatRange(calendarDate(nearest),calendarDate(shiftDay(nearest,6))));
+          const jump = element('button','load-more','Открыть '+weekLabel(nearest));
           jump.type = 'button';
           jump.onclick = () => {changeWeek(nearest); weekSelect.focus()};
           records.append(jump);
@@ -237,7 +253,7 @@
     search.value = state.query;
     search.disabled = filter.disabled = !snapshot;
     byId('packing-period').hidden = section !== 'packing' || !snapshot;
-    byId('register-heading').textContent = section === 'packing' ? 'График упаковки' : 'Записи';
+    byId('register-heading').textContent = section === 'packing' ? 'Упаковка по неделям' : 'Записи';
     document.querySelector('.context').textContent = section === 'packing'
       ? (selectedWeek === 'undated' ? 'Без даты' : 'За выбранную неделю') : 'Мониторинг поставок';
     if (!snapshot) return;
@@ -271,7 +287,7 @@
   function selectFromLocation() {
     const name = location.hash.slice(1);
     if (Object.hasOwn(sections, name)) section = name;
-    else if (!name) section = 'shipments';
+    else if (!name) section = document.documentElement.dataset.start || 'shipments';
     paintSection();
   }
   for (const button of navigation) button.addEventListener('click', () => {
