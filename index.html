@@ -74,6 +74,12 @@
     </div>
     <section class="register" aria-labelledby="register-heading">
       <div class="register-heading"><h2 id="register-heading">Записи</h2><span id="result-count" aria-live="polite"></span></div>
+      <div id="packing-period" class="packing-period" hidden>
+        <button type="button" id="week-prev" aria-label="Предыдущая неделя">‹</button>
+        <select id="week-select" aria-label="Неделя упаковки"></select>
+        <button type="button" id="week-next" aria-label="Следующая неделя">›</button>
+        <button type="button" id="week-current">Текущая неделя</button>
+      </div>
       <div class="tools">
         <label class="search">
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>

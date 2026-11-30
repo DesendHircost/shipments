@@ -36,6 +36,61 @@
   let lastResponse = '';
   let busy = false;
   let cancelledUnlock = false;
+  const weekSelect = byId('week-select');
+  const weekDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+  const moscowDay = new Intl.DateTimeFormat('sv-SE', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Moscow'});
+  let selectedWeek = null;
+
+  function calendarDate(iso) {
+    return new Date(iso+'T00:00:00Z');
+  }
+
+  function shiftDay(iso, days) {
+    const date = calendarDate(iso);
+    date.setUTCDate(date.getUTCDate()+days);
+    return date.toISOString().slice(0,10);
+  }
+
+  function monday(iso) {
+    const date = calendarDate(iso);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isFinite(date.getTime())) return 'undated';
+    return shiftDay(iso, -((date.getUTCDay()+6)%7));
+  }
+
+  function currentWeek() {
+    return monday(moscowDay.format(new Date()));
+  }
+
+  function packingRows(rows) {
+    const current = currentWeek();
+    const selected = selectedWeek || current;
+    const weeks = new Map([[current,0],[selected,0]]);
+    const result = [];
+    for (const row of rows) {
+      const key = monday(row.date);
+      weeks.set(key, (weeks.get(key) || 0)+1);
+      if (key === selected) result.push(row);
+    }
+    const options = [...weeks.keys()].sort((a,b) => a === b ? 0 : a === 'undated' ? 1 : b === 'undated' ? -1 : b.localeCompare(a));
+    weekSelect.replaceChildren(...options.map(key => {
+      const label = key === 'undated' ? 'Без даты' : weekDate.formatRange(calendarDate(key),calendarDate(shiftDay(key,6)));
+      return new Option(label+' · '+weeks.get(key), key);
+    }));
+    weekSelect.value = selected;
+    byId('week-prev').disabled = byId('week-next').disabled = selected === 'undated';
+    byId('week-current').hidden = selected === current;
+    return result;
+  }
+
+  function changeWeek(key) {
+    selectedWeek = key === currentWeek() ? null : key;
+    paintSection();
+  }
+  weekSelect.addEventListener('change', () => changeWeek(weekSelect.value));
+  byId('week-prev').addEventListener('click', () => changeWeek(shiftDay(weekSelect.value,-7)));
+  byId('week-next').addEventListener('click', () => changeWeek(shiftDay(weekSelect.value,7)));
+  byId('week-current').addEventListener('click', () => {changeWeek(currentWeek()); weekSelect.focus()});
 
   function element(tag, className, content) {
     const node = document.createElement(tag);
@@ -89,9 +144,9 @@
     const meta = [];
     if (row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
     if (row.subtitle) meta.push(row.subtitle);
-    if (/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+    if (section !== 'packing' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
       const date = row.date.split('-').reverse().join('.');
-      if (!row.subtitle.includes(date)) meta.push((section === 'packing' ? 'График ' : 'План ') + date);
+      if (!row.subtitle.includes(date)) meta.push('План ' + date);
     }
     if (meta.length) main.append(element('span', 'record-meta', meta.join(' · ')));
     const status = element('span', 'status', row.status || 'Без статуса');
@@ -116,14 +171,43 @@
     const filtered = activeRows.filter(({row, searchable}) =>
       (!state.status || (row.status || 'Без статуса') === state.status) && words.every(word => searchable.includes(word)));
     if (!filtered.length) {
-      showPlaceholder(activeRows.length ? 'Совпадений нет. Измените запрос или статус.' : 'В этом разделе пока нет записей.');
+      showPlaceholder(activeRows.length ? 'Совпадений нет. Измените запрос или статус.' :
+        section === 'packing' && weekSelect.value !== 'undated' ? 'На эту неделю упаковка не запланирована.' : 'В этом разделе пока нет записей.');
       byId('result-count').textContent = 'Записей: 0';
+      if (section === 'packing' && !activeRows.length && weekSelect.value !== 'undated') {
+        const selected = calendarDate(weekSelect.value);
+        const nearest = Array.from(new Set(snapshot.sections.tasks.map(row => monday(row.date))))
+          .filter(key => key !== 'undated')
+          .sort((a,b) => Math.abs(calendarDate(a)-selected) - Math.abs(calendarDate(b)-selected))[0];
+        if (nearest) {
+          const jump = element('button','load-more','Открыть '+weekDate.formatRange(calendarDate(nearest),calendarDate(shiftDay(nearest,6))));
+          jump.type = 'button';
+          jump.onclick = () => {changeWeek(nearest); weekSelect.focus()};
+          records.append(jump);
+        }
+      }
       return;
     }
     const focused = document.activeElement.closest('details.record')?.dataset.id;
-    const visible = filtered.slice(0, state.limit);
+    const visible = section === 'packing' ? filtered : filtered.slice(0, state.limit);
     const fragment = document.createDocumentFragment();
-    for (const {row} of visible) fragment.append(recordNode(row));
+    if (section === 'packing') {
+      const days = new Map();
+      for (const {row} of visible) {
+        if (!days.has(row.date)) days.set(row.date, []);
+        days.get(row.date).push(row);
+      }
+      for (const day of [...days.keys()].sort()) {
+        const group = element('section','packing-day');
+        const label = weekSelect.value === 'undated' ? 'Без даты' : dayHeading.format(calendarDate(day));
+        const heading = element('h3','',label[0].toLocaleUpperCase('ru')+label.slice(1));
+        if (day === moscowDay.format(new Date())) heading.append(element('small','','Сегодня'));
+        group.append(heading, ...days.get(day).map(recordNode));
+        fragment.append(group);
+      }
+    } else {
+      for (const {row} of visible) fragment.append(recordNode(row));
+    }
     if (visible.length < filtered.length) {
       const more = element('button', 'load-more', 'Показать ещё ' + Math.min(pageSize, filtered.length - visible.length));
       more.type = 'button';
@@ -152,10 +236,14 @@
     search.placeholder = config.search;
     search.value = state.query;
     search.disabled = filter.disabled = !snapshot;
+    byId('packing-period').hidden = section !== 'packing' || !snapshot;
+    byId('register-heading').textContent = section === 'packing' ? 'График упаковки' : 'Записи';
+    document.querySelector('.context').textContent = section === 'packing'
+      ? (selectedWeek === 'undated' ? 'Без даты' : 'За выбранную неделю') : 'Мониторинг поставок';
     if (!snapshot) return;
 
     const order = {late:0, moving:1, waiting:2, neutral:3, done:4};
-    const rows = snapshot.sections[config.key];
+    const rows = section === 'packing' ? packingRows(snapshot.sections.tasks) : snapshot.sections[config.key];
     activeRows = rows.map(row => ({
       row, tone: statusTone(row.status), searchable: normal([row.title,row.brand,row.subtitle,row.status,row.date,
         ...row.fields.map(([label, value]) => label + ' ' + value)].join(' ')),
