@@ -1,0 +1,302 @@
+'use strict';
+
+(() => {
+  const byId = id => document.getElementById(id);
+  const records = byId('records');
+  const search = byId('search');
+  const filter = byId('status-filter');
+  const refreshButton = byId('refresh');
+  const mode = document.documentElement.dataset.mode || 'pages';
+  const navigation = [...document.querySelectorAll('button[data-section]')];
+  const pageSize = 30;
+  const sections = {
+    shipments: {
+      key: 'shipments', title: 'Отгрузки', search: 'Найти спецификацию, маршрут, товар…',
+      metrics: [['В пути', 'moving'], ['Приняты', 'done'], ['Задерживаются', 'late']],
+    },
+    packing: {
+      key: 'tasks', title: 'Упаковка', search: 'Найти фабрику, задание, бренд…',
+      metrics: [['Запланировано', 'waiting'], ['В работе', 'moving'], ['Обработано', 'done']],
+    },
+    accessories: {
+      key: 'accessories', title: 'Аксессуары', search: 'Найти товар, заказ, направление…',
+      metrics: [['В пути', 'moving'], ['Не отправлено', 'waiting'], ['Принято', 'done']],
+    },
+  };
+  const sectionState = Object.fromEntries(Object.keys(sections).map(key =>
+    [key, {query: '', status: '', limit: pageSize, opened: new Set()}]));
+  const timestamp = new Intl.DateTimeFormat('ru-RU', {
+    timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hour12: false,
+  });
+  const normal = value => value.toLocaleLowerCase('ru').replace(/ё/g, 'е').trim();
+  let section = 'shipments';
+  let snapshot = null;
+  let activeRows = [];
+  let lastResponse = '';
+  let busy = false;
+  let cancelledUnlock = false;
+
+  function element(tag, className, content) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+
+  function statusTone(status) {
+    const s = normal(status);
+    if (s.startsWith('в пути') || s === 'в дороге' || s === 'в работе') return 'moving';
+    if (['принято', 'принята', 'доставлено', 'обработано'].includes(s)) return 'done';
+    if (['задерживается', 'просрочено'].includes(s)) return 'late';
+    if (['запланировано', 'не отправлено', 'в подготовке'].includes(s)) return 'waiting';
+    return 'neutral';
+  }
+
+  function validate(data) {
+    if (data?.schemaVersion !== 1 || !data.sections ||
+        !(data.updatedAt === null || (typeof data.updatedAt === 'string' && Number.isFinite(Date.parse(data.updatedAt))))) {
+      throw new Error('snapshot');
+    }
+    for (const {key} of Object.values(sections)) {
+      const rows = data.sections[key];
+      if (!Array.isArray(rows)) throw new Error('snapshot');
+      const ids = new Set();
+      for (const row of rows) {
+        if (!row || !['id','title','subtitle','brand','status','date'].every(k => typeof row[k] === 'string') ||
+            !row.id || ids.has(row.id) || !Array.isArray(row.fields) || !row.fields.every(pair =>
+              Array.isArray(pair) && pair.length === 2 && pair.every(value => typeof value === 'string'))) {
+          throw new Error('snapshot');
+        }
+        ids.add(row.id);
+      }
+    }
+    return data;
+  }
+
+  function showPlaceholder(message) {
+    records.replaceChildren(element('p', 'empty', message));
+    byId('result-count').textContent = '';
+  }
+
+  function recordNode(row) {
+    const details = element('details', 'record');
+    details.dataset.id = row.id;
+    details.open = sectionState[section].opened.has(row.id);
+    const summary = element('summary');
+    const main = element('span', 'record-main');
+    main.append(element('strong', 'record-title', row.title));
+    const meta = [];
+    if (row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
+    if (row.subtitle) meta.push(row.subtitle);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+      const date = row.date.split('-').reverse().join('.');
+      if (!row.subtitle.includes(date)) meta.push((section === 'packing' ? 'График ' : 'План ') + date);
+    }
+    if (meta.length) main.append(element('span', 'record-meta', meta.join(' · ')));
+    const status = element('span', 'status', row.status || 'Без статуса');
+    status.dataset.tone = statusTone(row.status);
+    summary.append(main, status);
+    details.append(summary);
+    const list = element('dl', 'record-fields');
+    for (const [label, value] of row.fields) {
+      if (!value.trim()) continue;
+      const field = element('div');
+      field.append(element('dt', '', label), element('dd', '', value));
+      list.append(field);
+    }
+    details.append(list.childElementCount ? list : element('p', 'empty', 'Дополнительные сведения не указаны.'));
+    return details;
+  }
+
+  function paintList() {
+    if (!snapshot) return;
+    const state = sectionState[section];
+    const words = normal(state.query).split(/\s+/).filter(Boolean);
+    const filtered = activeRows.filter(({row, searchable}) =>
+      (!state.status || (row.status || 'Без статуса') === state.status) && words.every(word => searchable.includes(word)));
+    if (!filtered.length) {
+      showPlaceholder(activeRows.length ? 'Совпадений нет. Измените запрос или статус.' : 'В этом разделе пока нет записей.');
+      byId('result-count').textContent = 'Записей: 0';
+      return;
+    }
+    const focused = document.activeElement.closest('details.record')?.dataset.id;
+    const visible = filtered.slice(0, state.limit);
+    const fragment = document.createDocumentFragment();
+    for (const {row} of visible) fragment.append(recordNode(row));
+    if (visible.length < filtered.length) {
+      const more = element('button', 'load-more', 'Показать ещё ' + Math.min(pageSize, filtered.length - visible.length));
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        state.limit += pageSize;
+        paintList();
+        records.querySelectorAll('.record summary')[visible.length]?.focus({preventScroll:true});
+      });
+      fragment.append(more);
+    }
+    records.replaceChildren(fragment);
+    if (focused) {
+      [...records.querySelectorAll('.record')].find(node => node.dataset.id === focused)?.querySelector('summary')?.focus({preventScroll:true});
+    }
+    byId('result-count').textContent = visible.length === filtered.length
+      ? 'Записей: ' + filtered.length
+      : 'Показано ' + visible.length + ' из ' + filtered.length;
+  }
+
+  function paintSection() {
+    const config = sections[section];
+    const state = sectionState[section];
+    document.documentElement.dataset.section = section;
+    for (const button of navigation) button.setAttribute('aria-pressed', String(button.dataset.section === section));
+    byId('section-title').textContent = config.title;
+    search.placeholder = config.search;
+    search.value = state.query;
+    search.disabled = filter.disabled = !snapshot;
+    if (!snapshot) return;
+
+    const order = {late:0, moving:1, waiting:2, neutral:3, done:4};
+    const rows = snapshot.sections[config.key];
+    activeRows = rows.map(row => ({
+      row, tone: statusTone(row.status), searchable: normal([row.title,row.brand,row.subtitle,row.status,row.date,
+        ...row.fields.map(([label, value]) => label + ' ' + value)].join(' ')),
+    })).sort((a, b) => {
+      if (a.tone !== b.tone) return order[a.tone] - order[b.tone];
+      if (!a.row.date || !b.row.date) return Number(!a.row.date) - Number(!b.row.date);
+      return a.tone === 'done' ? b.row.date.localeCompare(a.row.date) : a.row.date.localeCompare(b.row.date);
+    });
+    const statuses = new Set(rows.map(row => row.status || 'Без статуса'));
+    if (state.status) statuses.add(state.status);
+    filter.replaceChildren(new Option('Все статусы', ''),
+      ...[...statuses].sort((a,b) => a.localeCompare(b, 'ru')).map(label => new Option(label, label)));
+    filter.value = state.status;
+    byId('section-count').textContent = String(rows.length);
+    byId('metrics').replaceChildren(...config.metrics.map(([label, tone]) => {
+      const metric = element('div', 'metric');
+      metric.dataset.tone = tone;
+      metric.append(element('span', 'metric-label', label),
+        element('strong', 'metric-value', activeRows.filter(row => row.tone === tone).length));
+      return metric;
+    }));
+    paintList();
+  }
+
+  function selectFromLocation() {
+    const name = location.hash.slice(1);
+    if (Object.hasOwn(sections, name)) section = name;
+    else if (!name) section = 'shipments';
+    paintSection();
+  }
+  for (const button of navigation) button.addEventListener('click', () => {
+    if (section !== button.dataset.section) {
+      location.hash = button.dataset.section;
+      window.scrollTo(0, 0);
+    }
+  });
+  window.addEventListener('hashchange', selectFromLocation);
+  records.addEventListener('toggle', event => {
+    const row = event.target;
+    if (!row.matches('details.record')) return;
+    const opened = sectionState[section].opened;
+    if (row.open) opened.add(row.dataset.id);
+    else opened.delete(row.dataset.id);
+  }, true);
+  search.addEventListener('input', () => {
+    sectionState[section].query = search.value;
+    sectionState[section].limit = pageSize;
+    paintList();
+  });
+  filter.addEventListener('change', () => {
+    sectionState[section].status = filter.value;
+    sectionState[section].limit = pageSize;
+    paintList();
+  });
+
+  function setSync(text, state) {
+    byId('sync-status').textContent = text;
+    document.documentElement.dataset.sync = state;
+  }
+
+  function showStamp() {
+    const time = byId('sync-time');
+    time.textContent = snapshot.updatedAt ? timestamp.format(new Date(snapshot.updatedAt)) + ' МСК' : 'Дата не указана';
+    if (snapshot.updatedAt) time.setAttribute('datetime', snapshot.updatedAt);
+    else time.removeAttribute('datetime');
+    const labels = {snapshot:'Сохранённый срез', live:'Изменения на ПК', pages:'Изменения в данных'};
+    setSync(labels[mode] || labels.pages, 'ready');
+  }
+
+  async function applyResponse(source) {
+    if (source !== lastResponse || !snapshot) {
+      let data = JSON.parse(source);
+      if (data?.format === 'hc-monitor-encrypted-v1') data = await window.MonitorAccess.open(data);
+      snapshot = validate(data);
+      lastResponse = source;
+      paintSection();
+    }
+    showStamp();
+  }
+
+  async function refresh(manual = false) {
+    if (busy || (!manual && (document.hidden || cancelledUnlock))) return;
+    busy = true;
+    cancelledUnlock = false;
+    refreshButton.disabled = true;
+    records.setAttribute('aria-busy', String(!snapshot));
+    if (!snapshot || manual) setSync('Обновление…', 'loading');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    try {
+      const path = mode === 'live' ? location.pathname.replace(/\/$/, '') + '/data.json' : './data.json';
+      const response = await fetch(path, {cache:'no-store', signal:controller.signal});
+      if (!response.ok) throw new Error(response.status === 404 ? 'missing' : 'connection');
+      const source = await response.text();
+      clearTimeout(timer);
+      await applyResponse(source);
+    } catch (error) {
+      const waiting = !snapshot && mode === 'pages' && error.message === 'missing';
+      cancelledUnlock = error.name === 'AbortError' && !controller.signal.aborted;
+      if (cancelledUnlock) {
+        setSync('Доступ закрыт', 'locked');
+        if (!snapshot) showPlaceholder('Нажмите «Обновить», чтобы открыть сводку.');
+      } else if (waiting) {
+        setSync('Ожидаем выгрузку', 'waiting');
+        showPlaceholder('Данные появятся после первой выгрузки.');
+      } else {
+        setSync(snapshot ? 'Обновить не удалось · предыдущий срез' : 'Не удалось загрузить данные', 'error');
+        if (!snapshot) showPlaceholder('Проверьте подключение и нажмите «Обновить».');
+      }
+    } finally {
+      clearTimeout(timer);
+      busy = false;
+      refreshButton.disabled = false;
+      records.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  async function start() {
+    selectFromLocation();
+    const embedded = byId('monitor-data')?.textContent.trim();
+    refreshButton.hidden = mode === 'snapshot';
+    if (embedded) {
+      try {
+        await applyResponse(embedded);
+      } catch {
+        setSync('Не удалось прочитать срез', 'error');
+        showPlaceholder('Проверьте, что файл сводки передан целиком.');
+      }
+    }
+    records.setAttribute('aria-busy', 'false');
+    if (mode === 'snapshot') {
+      if (!embedded) {
+        setSync('Срез пуст', 'error');
+        showPlaceholder('В файле отсутствуют данные сводки.');
+      }
+      return;
+    }
+    refreshButton.addEventListener('click', () => refresh(true));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+    setInterval(() => refresh(), 60000);
+    if (!snapshot || mode === 'pages') await refresh();
+  }
+  start();
+})();
