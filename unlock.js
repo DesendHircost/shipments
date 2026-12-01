@@ -20,9 +20,14 @@
       dialog.className = 'access-dialog';
       dialog.setAttribute('aria-labelledby','access-title');
       dialog.innerHTML = '<form><h2 id="access-title">Доступ к сводке</h2><p>Введите пароль, который вам передал коллега.</p>'
-        + '<label>Пароль<input type="password" autocomplete="current-password" required autofocus></label>'
+        + '<label>Пароль<input type="password" autocomplete="current-password" required></label>'
         + '<p role="alert"></p><button type="submit">Открыть сводку</button><button type="button">Закрыть</button></form>';
       document.body.append(dialog);
+      const touchInput = matchMedia('(pointer: coarse)').matches;
+      const initialFocus = touchInput
+        ? dialog.querySelector('h2') : dialog.querySelector('input');
+      if (touchInput) initialFocus.tabIndex = -1;
+      initialFocus.autofocus = true;
       let closed = false;
       function close() {
         closed = true;
@@ -54,7 +59,7 @@
           dialog.querySelector('[role=alert]').textContent = 'Не удалось открыть сводку. Проверьте пароль.';
           button.disabled = false;
           input.select();
-          input.focus();
+          input.focus({preventScroll: true});
         }
       };
       dialog.showModal();

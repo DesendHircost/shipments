@@ -222,12 +222,25 @@ dialog.access-dialog {
 .access-dialog label { display: grid; gap: 6px; font-weight: 580; }
 .access-dialog input {
   width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #9daea1;
-  border-radius: 7px; color: var(--ink); background: var(--surface); font-size: 16px;
+  border-radius: 7px; color: var(--ink); background: var(--surface); font-size: max(18px, 1rem);
 }
 .access-dialog button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 7px; font-weight: 600; color: var(--surface); background: var(--brand); }
 .access-dialog button[type="button"] { color: var(--brand); border: 1px solid var(--line); background: var(--surface); }
 .access-dialog [role="alert"] { color: #8b3329; }
 .access-dialog [role="alert"]:empty { display: none; }
+@media (pointer: coarse) {
+  html:has(dialog.access-dialog[open]) { overflow: hidden; }
+  dialog.access-dialog[open] {
+    position: fixed;
+    inset: max(12px, env(safe-area-inset-top)) 0 auto;
+    margin: 0 auto;
+    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 12px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .access-dialog [role="alert"] { min-height: 1.5em; }
+  .access-dialog [role="alert"]:empty { display: block; }
+}
 
 @media (hover: hover) {
   .section-nav button:hover:not([aria-pressed="true"]), #refresh:hover, .record summary:hover, .load-more:hover { background: #e9ede3; }
