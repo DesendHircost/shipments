@@ -39,7 +39,7 @@
   let busy = false;
   const weekSelect = byId('week-select');
   const boardDeck = byId('board-deck');
-  const boardColumns = ['Хиркос', 'Лансет', 'Китай', 'Казахстан', 'Бухгалтерия'];
+  const boardColumns = ['Hircost', 'Лансет', 'Китай', 'Казахстан', 'Бухгалтерия'];
   let boardColumn = 0;
   const weekDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
@@ -217,7 +217,7 @@
     const pages = boardColumns.map(name => {
       const page = element('section', 'board-page');
       page.setAttribute('aria-label', name);
-      const tasks = rows?.filter(row => row.brand === name) || [];
+      const tasks = rows?.filter(row => row.brand === name || (name === 'Hircost' && row.brand === 'Хиркос')) || [];
       page.append(...tasks.map(recordNode));
       if (!tasks.length) {
         page.append(element('p', 'empty', rows ? 'В этом столбце пока нет задач.' : 'В этой выгрузке ещё нет доски задач.'));
