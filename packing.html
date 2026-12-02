@@ -81,7 +81,7 @@ button:active:not(:disabled), summary:active { transform: translateY(1px); }
 .view-mode .icon { width: 15px; height: 15px; }
 
 .section-nav {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px;
   position: fixed; isolation: isolate; z-index: 3; inset: auto 0 0;
   padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
   border-top: 1px solid var(--line); background: var(--surface);
@@ -219,42 +219,8 @@ button, select { cursor: pointer; }
 button:disabled { cursor: default; opacity: .65; }
 button:active:not(:disabled), .record summary:active { opacity: .82; }
 
-dialog.access-dialog {
-  width: min(420px, calc(100% - 32px)); max-height: calc(100% - 40px); margin: auto;
-  padding: clamp(20px, 4vw, 32px); border: 1px solid #bdc9bf; border-radius: 16px;
-  color: var(--ink); background: var(--surface); box-shadow: 0 16px 48px #15291b26;
-}
-.access-dialog::backdrop { background: #1323199e; }
-.access-dialog form { display: grid; gap: 14px; }
-.access-dialog h2 { font-size: 28px; }
-.access-dialog p, .access-dialog label { font-size: 14px; }
-.access-dialog label { display: grid; gap: 6px; font-weight: 580; }
-.access-dialog input {
-  width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid #9daea1;
-  border-radius: 7px; color: var(--ink); background: var(--surface); font-size: max(18px, 1rem);
-}
-.access-dialog button { min-height: 44px; padding: 8px 16px; border: 0; border-radius: 7px; font-weight: 600; color: var(--surface); background: var(--brand); }
-.access-dialog button[type="button"] { color: var(--brand); border: 1px solid var(--line); background: var(--surface); }
-.access-dialog [role="alert"] { color: #8b3329; }
-.access-dialog [role="alert"]:empty { display: none; }
-@media (pointer: coarse) {
-  html:has(dialog.access-dialog[open]) { overflow: hidden; }
-  dialog.access-dialog[open] {
-    position: fixed;
-    inset: max(12px, env(safe-area-inset-top)) 0 auto;
-    margin: 0 auto;
-    max-height: calc(100dvh - max(12px, env(safe-area-inset-top)) - 12px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-  }
-  .access-dialog [role="alert"] { min-height: 1.5em; }
-  .access-dialog [role="alert"]:empty { display: block; }
-}
-
 @media (hover: hover) {
   .section-nav button:hover:not([aria-pressed="true"]), #refresh:hover, .record summary:hover, .load-more:hover { background: #e9ede3; }
-  .access-dialog button[type="submit"]:hover:not(:disabled) { background: #25604d; }
-  .access-dialog button[type="button"]:hover { background: #e9ede3; }
 }
 @media (min-width: 600px) {
   .frame { width: min(calc(100% - 64px), 1120px); }
@@ -313,9 +279,46 @@ dialog.access-dialog {
   font-size: 16px; line-height: 1.35; color: #483823; background: #ede8dd; border-radius: 6px;
 }
 .packing-day h3 small { margin-inline-start: auto; font-size: 12px; font-weight: 550; }
+
+html[data-section="tasks"] body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
+html[data-section="tasks"] .main {
+  display: flex; flex-direction: column; flex: 1; min-height: 0;
+  padding-block: 0 calc(70px + env(safe-area-inset-bottom));
+}
+html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); }
+.task-board { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.task-board[hidden] { display: none; }
+.board-navigation {
+  display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px;
+  gap: 8px; align-items: center; padding: 12px 0 16px;
+}
+.board-navigation p { font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+.board-navigation button {
+  min-height: 44px; border: 1px solid var(--line); border-radius: 8px;
+  font-size: 26px; line-height: 1; background: var(--surface);
+}
+.board-deck {
+  flex: 1; min-height: 0; display: flex; overflow: auto hidden;
+  scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  scrollbar-width: none; border-top: 1px solid var(--line);
+}
+.board-deck::-webkit-scrollbar { display: none; }
+.board-page {
+  flex: 0 0 100%; min-width: 0; overflow-y: auto;
+  scroll-snap-align: start; scroll-snap-stop: always; overscroll-behavior-y: contain;
+  padding-bottom: 16px;
+}
+.board-page .record-fields dd { white-space: pre-line; }
+@media (min-width: 820px) {
+  html[data-section="tasks"] .main { padding-bottom: 24px; }
+}
 @media (min-width: 600px) {
   .packing-period { grid-template-columns: 44px minmax(190px,320px) 44px auto; }
   #week-current { grid-column: auto; margin-inline-start: 12px; }
+}
+
+@media (pointer: coarse) {
+  .filter select, #week-select { font-size: 16px; }
 }
 </style>
   <script type="application/json" id="monitor-data"></script>
@@ -348,6 +351,9 @@ dialog.access-dialog {
         </button>
         <button type="button" data-section="packing" aria-pressed="false">
           <svg class="icon" aria-hidden="true"><use href="#icon-packing"/></svg><span>Упаковка</span>
+        </button>
+        <button type="button" data-section="tasks" aria-pressed="false">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m6 9 1.5 1.5L10 7.5M13 9h4M7 15h3m3 0h4"/></svg><span>Задачи</span>
         </button>
         <button type="button" data-section="accessories" aria-pressed="false">
           <svg class="icon" aria-hidden="true"><use href="#icon-accessory"/></svg><span>Аксессуары</span>
@@ -404,91 +410,45 @@ dialog.access-dialog {
       <div class="records" id="records" aria-busy="true"><p class="empty">Загружаем записи…</p></div>
       <noscript><p class="empty">Чтобы открыть разделы и посмотреть записи, включите JavaScript в браузере.</p></noscript>
     </section>
+    <section class="task-board" id="task-board" aria-label="Столбцы задач" hidden>
+      <header class="board-navigation">
+        <div aria-live="polite" aria-atomic="true">
+          <p id="board-position"></p>
+          <h2 id="board-column"></h2>
+        </div>
+        <button type="button" id="board-prev" aria-label="Предыдущий столбец">‹</button>
+        <button type="button" id="board-next" aria-label="Следующий столбец">›</button>
+      </header>
+      <div id="board-deck" class="board-deck" tabindex="0" aria-label="Задачи по столбцам"></div>
+    </section>
   </main>
 <script>(() => {
   'use strict';
   const encoder = new TextEncoder();
   const bytes = value => Uint8Array.from(atob(value), ch => ch.charCodeAt(0));
-  let credential;
-  let lastEnvelope;
-  let lastData;
 
-  async function decrypt(envelope, material) {
-    const params = {name:'PBKDF2', salt:bytes(envelope.salt), iterations:600000, hash:'SHA-256'};
-    const key = await crypto.subtle.deriveKey(params, material, {name:'AES-GCM',length:256}, false, ['decrypt']);
-    const data = await crypto.subtle.decrypt({name:'AES-GCM', iv:bytes(envelope.iv), additionalData:encoder.encode(envelope.format)},
-      key, bytes(envelope.ciphertext));
-    return JSON.parse(new TextDecoder().decode(data));
+  function linkKey() {
+    const value = new URLSearchParams(location.hash.slice(1)).get('k') || '';
+    return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : '';
   }
 
-  function prompt(envelope) {
-    return new Promise((resolve,reject) => {
-      const dialog = document.createElement('dialog');
-      dialog.className = 'access-dialog';
-      dialog.setAttribute('aria-labelledby','access-title');
-      dialog.innerHTML = '<form><h2 id="access-title">Доступ к сводке</h2><p>Введите пароль, который вам передал коллега.</p>'
-        + '<label>Пароль<input type="password" autocomplete="current-password" required></label>'
-        + '<p role="alert"></p><button type="submit">Открыть сводку</button><button type="button">Закрыть</button></form>';
-      document.body.append(dialog);
-      const touchInput = matchMedia('(pointer: coarse)').matches;
-      const initialFocus = touchInput
-        ? dialog.querySelector('h2') : dialog.querySelector('input');
-      if (touchInput) initialFocus.tabIndex = -1;
-      initialFocus.autofocus = true;
-      let closed = false;
-      function close() {
-        closed = true;
-        dialog.close();
-        dialog.remove();
-      }
-      function cancel() {
-        close();
-        reject(new DOMException('Просмотр закрыт','AbortError'));
-      }
-      dialog.addEventListener('cancel', event => {event.preventDefault(); cancel()});
-      dialog.querySelector('[type=button]').onclick = cancel;
-      dialog.querySelector('form').onsubmit = async event => {
-        event.preventDefault();
-        const button = dialog.querySelector('[type=submit]');
-        const input = dialog.querySelector('input');
-        if (button.disabled) return;
-        button.disabled = true;
-        dialog.querySelector('[role=alert]').textContent = 'Проверяем пароль…';
-        try {
-          const material = await crypto.subtle.importKey('raw',encoder.encode(input.value),'PBKDF2',false,['deriveKey']);
-          const data = await decrypt(envelope,material);
-          if (closed) return;
-          credential = material;
-          close();
-          resolve(data);
-        } catch {
-          if (closed) return;
-          dialog.querySelector('[role=alert]').textContent = 'Не удалось открыть сводку. Проверьте пароль.';
-          button.disabled = false;
-          input.select();
-          input.focus({preventScroll: true});
-        }
-      };
-      dialog.showModal();
-    });
-  }
-
-  window.MonitorAccess = {async open(envelope) {
-    if (!window.crypto?.subtle) throw new Error('Для защищённой сводки требуется HTTPS.');
-    if (envelope.format !== 'hc-monitor-encrypted-v1' || bytes(envelope.salt).length !== 16 || bytes(envelope.iv).length !== 12)
-      throw new Error('Повреждён формат сводки.');
-    if (lastEnvelope === envelope.ciphertext) return lastData;
-    if (credential) {
-      try {
-        lastData = await decrypt(envelope,credential);
-        lastEnvelope = envelope.ciphertext;
-        return lastData;
-      } catch { credential = null; }
+  async function open(envelope) {
+    const secret = linkKey();
+    if (!secret) throw new Error('access-link');
+    const material = await crypto.subtle.importKey('raw', encoder.encode(secret), 'PBKDF2', false, ['deriveKey']);
+    const params = {name: 'PBKDF2', salt: bytes(envelope.salt), iterations: 600000, hash: 'SHA-256'};
+    const key = await crypto.subtle.deriveKey(params, material, {name: 'AES-GCM', length: 256}, false, ['decrypt']);
+    let cleartext;
+    try {
+      cleartext = await crypto.subtle.decrypt({name: 'AES-GCM', iv: bytes(envelope.iv),
+        additionalData: encoder.encode(envelope.format)}, key, bytes(envelope.ciphertext));
+    } catch {
+      throw new Error('access-link');
     }
-    lastData = await prompt(envelope);
-    lastEnvelope = envelope.ciphertext;
-    return lastData;
-  }};
+    return JSON.parse(new TextDecoder().decode(cleartext));
+  }
+
+  window.MonitorAccess = {open, linkKey};
 })();
 </script>
 <script>'use strict';
@@ -501,6 +461,7 @@ dialog.access-dialog {
   const refreshButton = byId('refresh');
   const mode = document.documentElement.dataset.mode || 'pages';
   const navigation = [...document.querySelectorAll('button[data-section]')];
+  const loadedKey = window.MonitorAccess.linkKey();
   const pageSize = 30;
   const sections = {
     shipments: {
@@ -511,6 +472,7 @@ dialog.access-dialog {
       key: 'tasks', title: 'Упаковка', search: 'Найти фабрику, задание, бренд…',
       metrics: [['Запланировано', 'waiting'], ['В работе', 'moving'], ['Обработано', 'done']],
     },
+    tasks: {key: 'boardTasks', title: 'Задачи'},
     accessories: {
       key: 'accessories', title: 'Аксессуары', search: 'Найти товар, заказ, направление…',
       metrics: [['В пути', 'moving'], ['Не отправлено', 'waiting'], ['Принято', 'done']],
@@ -528,8 +490,10 @@ dialog.access-dialog {
   let activeRows = [];
   let lastResponse = '';
   let busy = false;
-  let cancelledUnlock = false;
   const weekSelect = byId('week-select');
+  const boardDeck = byId('board-deck');
+  const boardColumns = ['Хиркос', 'Лансет', 'Китай', 'Казахстан', 'Бухгалтерия'];
+  let boardColumn = 0;
   const weekDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
   const moscowDay = new Intl.DateTimeFormat('sv-SE', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Moscow'});
@@ -624,6 +588,7 @@ dialog.access-dialog {
     }
     for (const {key} of Object.values(sections)) {
       const rows = data.sections[key];
+      if (key === 'boardTasks' && rows === undefined) continue;
       if (!Array.isArray(rows)) throw new Error('snapshot');
       const ids = new Set();
       for (const row of rows) {
@@ -651,11 +616,11 @@ dialog.access-dialog {
     const main = element('span', 'record-main');
     main.append(element('strong', 'record-title', row.title));
     const meta = [];
-    if (row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
+    if (section !== 'tasks' && row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
     if (row.subtitle) meta.push(row.subtitle);
     if (section !== 'packing' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
       const date = row.date.split('-').reverse().join('.');
-      if (!row.subtitle.includes(date)) meta.push('План ' + date);
+      if (!row.subtitle.includes(date)) meta.push((section === 'tasks' ? 'Срок ' : 'План ') + date);
     }
     if (meta.length) main.append(element('span', 'record-meta', meta.join(' · ')));
     const status = element('span', 'status', row.status || 'Без статуса');
@@ -671,6 +636,51 @@ dialog.access-dialog {
     }
     details.append(list.childElementCount ? list : element('p', 'empty', 'Дополнительные сведения не указаны.'));
     return details;
+  }
+
+  function showColumn(index) {
+    boardColumn = index;
+    byId('board-column').textContent = boardColumns[index];
+    byId('board-position').textContent = 'Задачи · ' + (index + 1) + ' из ' + boardColumns.length;
+    byId('board-prev').disabled = index === 0;
+    byId('board-next').disabled = index === boardColumns.length - 1;
+    Array.from(boardDeck.children).forEach((page, i) => { page.inert = i !== index; });
+  }
+
+  function moveColumn(index) {
+    if (index < 0 || index >= boardColumns.length) return;
+    boardDeck.scrollTo({left: index * boardDeck.clientWidth});
+    showColumn(index);
+  }
+  byId('board-prev').addEventListener('click', () => moveColumn(boardColumn - 1));
+  byId('board-next').addEventListener('click', () => moveColumn(boardColumn + 1));
+  boardDeck.addEventListener('keydown', event => {
+    const step = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+    if (step) { event.preventDefault(); moveColumn(boardColumn + step); }
+  });
+  boardDeck.addEventListener('scroll', () => {
+    if (!boardDeck.clientWidth) return;
+    const index = Math.max(0, Math.min(boardColumns.length - 1, Math.round(boardDeck.scrollLeft / boardDeck.clientWidth)));
+    if (index !== boardColumn) showColumn(index);
+  }, {passive: true});
+
+  function paintBoard() {
+    const rows = snapshot.sections.boardTasks;
+    const positions = Array.from(boardDeck.children, page => page.scrollTop);
+    const pages = boardColumns.map(name => {
+      const page = element('section', 'board-page');
+      page.setAttribute('aria-label', name);
+      const tasks = rows?.filter(row => row.brand === name) || [];
+      page.append(...tasks.map(recordNode));
+      if (!tasks.length) {
+        page.append(element('p', 'empty', rows ? 'В этом столбце пока нет задач.' : 'В этой выгрузке ещё нет доски задач.'));
+      }
+      return page;
+    });
+    boardDeck.replaceChildren(...pages);
+    pages.forEach((page, i) => { page.scrollTop = positions[i] || 0; });
+    byId('section-count').textContent = rows ? String(rows.length) : '—';
+    moveColumn(boardColumn);
   }
 
   function paintList() {
@@ -742,7 +752,14 @@ dialog.access-dialog {
     document.documentElement.dataset.section = section;
     for (const button of navigation) button.setAttribute('aria-pressed', String(button.dataset.section === section));
     byId('section-title').textContent = config.title;
-    search.placeholder = config.search;
+    const isBoard = section === 'tasks';
+    byId('task-board').hidden = !isBoard || !snapshot;
+    document.querySelector('.register').hidden = isBoard && Boolean(snapshot);
+    if (isBoard && snapshot) {
+      paintBoard();
+      return;
+    }
+    search.placeholder = config.search || '';
     search.value = state.query;
     search.disabled = filter.disabled = !snapshot;
     byId('packing-period').hidden = section !== 'packing' || !snapshot;
@@ -778,25 +795,36 @@ dialog.access-dialog {
   }
 
   function selectFromLocation() {
-    const name = location.hash.slice(1);
+    const previous = section;
+    const name = location.hash.slice(1).split('&')[0];
     if (Object.hasOwn(sections, name)) section = name;
     else if (!name) section = document.documentElement.dataset.start || 'shipments';
+    if (section === 'tasks' && previous !== section) {
+      boardColumn = 0;
+      boardDeck.replaceChildren();
+    }
     paintSection();
   }
   for (const button of navigation) button.addEventListener('click', () => {
     if (section !== button.dataset.section) {
-      location.hash = button.dataset.section;
+      const key = window.MonitorAccess.linkKey();
+      location.hash = button.dataset.section + (key ? '&k=' + key : '');
       window.scrollTo(0, 0);
     }
   });
-  window.addEventListener('hashchange', selectFromLocation);
-  records.addEventListener('toggle', event => {
+  window.addEventListener('hashchange', () => {
+    if (mode === 'pages' && loadedKey !== window.MonitorAccess.linkKey()) { location.reload(); return; }
+    selectFromLocation();
+  });
+  function rememberOpenRecord(event) {
     const row = event.target;
     if (!row.matches('details.record')) return;
-    const opened = sectionState[section].opened;
+    const opened = sectionState[row.closest('#board-deck') ? 'tasks' : section].opened;
     if (row.open) opened.add(row.dataset.id);
     else opened.delete(row.dataset.id);
-  }, true);
+  }
+  records.addEventListener('toggle', rememberOpenRecord, true);
+  boardDeck.addEventListener('toggle', rememberOpenRecord, true);
   search.addEventListener('input', () => {
     sectionState[section].query = search.value;
     sectionState[section].limit = pageSize;
@@ -834,9 +862,8 @@ dialog.access-dialog {
   }
 
   async function refresh(manual = false) {
-    if (busy || (!manual && (document.hidden || cancelledUnlock))) return;
+    if (busy || (!manual && document.hidden)) return;
     busy = true;
-    cancelledUnlock = false;
     refreshButton.disabled = true;
     records.setAttribute('aria-busy', String(!snapshot));
     if (!snapshot || manual) setSync('Обновление…', 'loading');
@@ -851,10 +878,9 @@ dialog.access-dialog {
       await applyResponse(source);
     } catch (error) {
       const waiting = !snapshot && mode === 'pages' && error.message === 'missing';
-      cancelledUnlock = error.name === 'AbortError' && !controller.signal.aborted;
-      if (cancelledUnlock) {
-        setSync('Доступ закрыт', 'locked');
-        if (!snapshot) showPlaceholder('Нажмите «Обновить», чтобы открыть сводку.');
+      if (error.message === 'access-link') {
+        setSync('Нужна личная ссылка', 'locked');
+        if (!snapshot) showPlaceholder('Откройте полную личную ссылку, чтобы увидеть свои данные.');
       } else if (waiting) {
         setSync('Ожидаем выгрузку', 'waiting');
         showPlaceholder('Данные появятся после первой выгрузки.');

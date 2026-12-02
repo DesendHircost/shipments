@@ -8,6 +8,7 @@
   const refreshButton = byId('refresh');
   const mode = document.documentElement.dataset.mode || 'pages';
   const navigation = [...document.querySelectorAll('button[data-section]')];
+  const loadedKey = window.MonitorAccess.linkKey();
   const pageSize = 30;
   const sections = {
     shipments: {
@@ -18,6 +19,7 @@
       key: 'tasks', title: 'Упаковка', search: 'Найти фабрику, задание, бренд…',
       metrics: [['Запланировано', 'waiting'], ['В работе', 'moving'], ['Обработано', 'done']],
     },
+    tasks: {key: 'boardTasks', title: 'Задачи'},
     accessories: {
       key: 'accessories', title: 'Аксессуары', search: 'Найти товар, заказ, направление…',
       metrics: [['В пути', 'moving'], ['Не отправлено', 'waiting'], ['Принято', 'done']],
@@ -35,8 +37,10 @@
   let activeRows = [];
   let lastResponse = '';
   let busy = false;
-  let cancelledUnlock = false;
   const weekSelect = byId('week-select');
+  const boardDeck = byId('board-deck');
+  const boardColumns = ['Хиркос', 'Лансет', 'Китай', 'Казахстан', 'Бухгалтерия'];
+  let boardColumn = 0;
   const weekDate = new Intl.DateTimeFormat('ru-RU', {day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const dayHeading = new Intl.DateTimeFormat('ru-RU', {weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
   const moscowDay = new Intl.DateTimeFormat('sv-SE', {year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Europe/Moscow'});
@@ -131,6 +135,7 @@
     }
     for (const {key} of Object.values(sections)) {
       const rows = data.sections[key];
+      if (key === 'boardTasks' && rows === undefined) continue;
       if (!Array.isArray(rows)) throw new Error('snapshot');
       const ids = new Set();
       for (const row of rows) {
@@ -158,11 +163,11 @@
     const main = element('span', 'record-main');
     main.append(element('strong', 'record-title', row.title));
     const meta = [];
-    if (row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
+    if (section !== 'tasks' && row.brand && !normal(row.subtitle).includes(normal(row.brand))) meta.push(row.brand);
     if (row.subtitle) meta.push(row.subtitle);
     if (section !== 'packing' && /^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
       const date = row.date.split('-').reverse().join('.');
-      if (!row.subtitle.includes(date)) meta.push('План ' + date);
+      if (!row.subtitle.includes(date)) meta.push((section === 'tasks' ? 'Срок ' : 'План ') + date);
     }
     if (meta.length) main.append(element('span', 'record-meta', meta.join(' · ')));
     const status = element('span', 'status', row.status || 'Без статуса');
@@ -178,6 +183,51 @@
     }
     details.append(list.childElementCount ? list : element('p', 'empty', 'Дополнительные сведения не указаны.'));
     return details;
+  }
+
+  function showColumn(index) {
+    boardColumn = index;
+    byId('board-column').textContent = boardColumns[index];
+    byId('board-position').textContent = 'Задачи · ' + (index + 1) + ' из ' + boardColumns.length;
+    byId('board-prev').disabled = index === 0;
+    byId('board-next').disabled = index === boardColumns.length - 1;
+    Array.from(boardDeck.children).forEach((page, i) => { page.inert = i !== index; });
+  }
+
+  function moveColumn(index) {
+    if (index < 0 || index >= boardColumns.length) return;
+    boardDeck.scrollTo({left: index * boardDeck.clientWidth});
+    showColumn(index);
+  }
+  byId('board-prev').addEventListener('click', () => moveColumn(boardColumn - 1));
+  byId('board-next').addEventListener('click', () => moveColumn(boardColumn + 1));
+  boardDeck.addEventListener('keydown', event => {
+    const step = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+    if (step) { event.preventDefault(); moveColumn(boardColumn + step); }
+  });
+  boardDeck.addEventListener('scroll', () => {
+    if (!boardDeck.clientWidth) return;
+    const index = Math.max(0, Math.min(boardColumns.length - 1, Math.round(boardDeck.scrollLeft / boardDeck.clientWidth)));
+    if (index !== boardColumn) showColumn(index);
+  }, {passive: true});
+
+  function paintBoard() {
+    const rows = snapshot.sections.boardTasks;
+    const positions = Array.from(boardDeck.children, page => page.scrollTop);
+    const pages = boardColumns.map(name => {
+      const page = element('section', 'board-page');
+      page.setAttribute('aria-label', name);
+      const tasks = rows?.filter(row => row.brand === name) || [];
+      page.append(...tasks.map(recordNode));
+      if (!tasks.length) {
+        page.append(element('p', 'empty', rows ? 'В этом столбце пока нет задач.' : 'В этой выгрузке ещё нет доски задач.'));
+      }
+      return page;
+    });
+    boardDeck.replaceChildren(...pages);
+    pages.forEach((page, i) => { page.scrollTop = positions[i] || 0; });
+    byId('section-count').textContent = rows ? String(rows.length) : '—';
+    moveColumn(boardColumn);
   }
 
   function paintList() {
@@ -249,7 +299,14 @@
     document.documentElement.dataset.section = section;
     for (const button of navigation) button.setAttribute('aria-pressed', String(button.dataset.section === section));
     byId('section-title').textContent = config.title;
-    search.placeholder = config.search;
+    const isBoard = section === 'tasks';
+    byId('task-board').hidden = !isBoard || !snapshot;
+    document.querySelector('.register').hidden = isBoard && Boolean(snapshot);
+    if (isBoard && snapshot) {
+      paintBoard();
+      return;
+    }
+    search.placeholder = config.search || '';
     search.value = state.query;
     search.disabled = filter.disabled = !snapshot;
     byId('packing-period').hidden = section !== 'packing' || !snapshot;
@@ -285,25 +342,36 @@
   }
 
   function selectFromLocation() {
-    const name = location.hash.slice(1);
+    const previous = section;
+    const name = location.hash.slice(1).split('&')[0];
     if (Object.hasOwn(sections, name)) section = name;
     else if (!name) section = document.documentElement.dataset.start || 'shipments';
+    if (section === 'tasks' && previous !== section) {
+      boardColumn = 0;
+      boardDeck.replaceChildren();
+    }
     paintSection();
   }
   for (const button of navigation) button.addEventListener('click', () => {
     if (section !== button.dataset.section) {
-      location.hash = button.dataset.section;
+      const key = window.MonitorAccess.linkKey();
+      location.hash = button.dataset.section + (key ? '&k=' + key : '');
       window.scrollTo(0, 0);
     }
   });
-  window.addEventListener('hashchange', selectFromLocation);
-  records.addEventListener('toggle', event => {
+  window.addEventListener('hashchange', () => {
+    if (mode === 'pages' && loadedKey !== window.MonitorAccess.linkKey()) { location.reload(); return; }
+    selectFromLocation();
+  });
+  function rememberOpenRecord(event) {
     const row = event.target;
     if (!row.matches('details.record')) return;
-    const opened = sectionState[section].opened;
+    const opened = sectionState[row.closest('#board-deck') ? 'tasks' : section].opened;
     if (row.open) opened.add(row.dataset.id);
     else opened.delete(row.dataset.id);
-  }, true);
+  }
+  records.addEventListener('toggle', rememberOpenRecord, true);
+  boardDeck.addEventListener('toggle', rememberOpenRecord, true);
   search.addEventListener('input', () => {
     sectionState[section].query = search.value;
     sectionState[section].limit = pageSize;
@@ -341,9 +409,8 @@
   }
 
   async function refresh(manual = false) {
-    if (busy || (!manual && (document.hidden || cancelledUnlock))) return;
+    if (busy || (!manual && document.hidden)) return;
     busy = true;
-    cancelledUnlock = false;
     refreshButton.disabled = true;
     records.setAttribute('aria-busy', String(!snapshot));
     if (!snapshot || manual) setSync('Обновление…', 'loading');
@@ -358,10 +425,9 @@
       await applyResponse(source);
     } catch (error) {
       const waiting = !snapshot && mode === 'pages' && error.message === 'missing';
-      cancelledUnlock = error.name === 'AbortError' && !controller.signal.aborted;
-      if (cancelledUnlock) {
-        setSync('Доступ закрыт', 'locked');
-        if (!snapshot) showPlaceholder('Нажмите «Обновить», чтобы открыть сводку.');
+      if (error.message === 'access-link') {
+        setSync('Нужна личная ссылка', 'locked');
+        if (!snapshot) showPlaceholder('Откройте полную личную ссылку, чтобы увидеть свои данные.');
       } else if (waiting) {
         setSync('Ожидаем выгрузку', 'waiting');
         showPlaceholder('Данные появятся после первой выгрузки.');
