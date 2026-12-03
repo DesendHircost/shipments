@@ -490,6 +490,10 @@ html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1
   let activeRows = [];
   let lastResponse = '';
   let busy = false;
+  let driveSource = null;
+  let driveCheckFailed = false;
+  const cacheName = 'hc-monitor-drive-cache-v1';
+  const encoder = new TextEncoder();
   const weekSelect = byId('week-select');
   const boardDeck = byId('board-deck');
   const boardColumns = ['Hircost', 'Лансет', 'Китай', 'Казахстан', 'Бухгалтерия'];
@@ -843,21 +847,100 @@ html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1
 
   function showStamp() {
     const time = byId('sync-time');
-    time.textContent = snapshot.updatedAt ? timestamp.format(new Date(snapshot.updatedAt)) + ' МСК' : 'Дата не указана';
-    if (snapshot.updatedAt) time.setAttribute('datetime', snapshot.updatedAt);
+    const stamp = driveSource?.created || snapshot.updatedAt;
+    time.textContent = stamp ? timestamp.format(new Date(stamp)) + ' МСК' : 'Дата не указана';
+    time.title = driveSource?.archive || '';
+    if (stamp) time.setAttribute('datetime', stamp);
     else time.removeAttribute('datetime');
     const labels = {snapshot:'Сохранённый срез', live:'Изменения на ПК', pages:'Изменения в данных'};
-    setSync(labels[mode] || labels.pages, 'ready');
+    setSync(driveSource ? 'Выгрузка с Диска' : labels[mode] || labels.pages, 'ready');
+  }
+
+  function hex(bytes) {
+    return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+  }
+
+  function checkDriveResult(result) {
+    if (result?.ok !== true || typeof result.archive !== 'string' ||
+        !/^HC-\d{8}T\d{12}Z-[a-f0-9]{32}\.zip$/.test(result.archive) ||
+        typeof result.created !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(result.created) ||
+        !Number.isFinite(Date.parse(result.created))) throw new Error('drive');
+    validate(result.snapshot);
+    return result;
+  }
+
+  function useDriveResult(result) {
+    if (driveSource && Date.parse(result.created) < Date.parse(driveSource.created)) throw new Error('older');
+    driveSource = {created: result.created, archive: result.archive};
+    driveCheckFailed = false;
+    snapshot = result.snapshot;
+    paintSection();
+    showStamp();
+  }
+
+  async function fetchDrive(signal) {
+    if (!loadedKey) throw new Error('access-link');
+    const config = await fetch('./drive-source.json', {cache:'no-store', credentials:'omit', signal});
+    if (!config.ok) throw new Error('drive');
+    const {url} = await config.json();
+    if (typeof url !== 'string' || !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(url)) throw new Error('drive');
+    const digest = await crypto.subtle.digest('SHA-256', encoder.encode('hc-drive-refresh-v1\n' + loadedKey));
+    const hmac = await crypto.subtle.importKey('raw', encoder.encode(hex(digest)), {name:'HMAC', hash:'SHA-256'}, false, ['sign']);
+    const n = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const t = String(Math.floor(Date.now() / 1000));
+    const s = hex(await crypto.subtle.sign('HMAC', hmac, encoder.encode('refresh\n' + t + '\n' + n)));
+    const response = await fetch(url, {method:'POST', credentials:'omit', referrerPolicy:'no-referrer',
+      body:new URLSearchParams({n, t, s}), signal});
+    if (!response.ok) throw new Error('drive');
+    const envelope = await response.json();
+    if (envelope?.ok !== true || envelope.format !== 'hc-drive-response-v1' ||
+        typeof envelope.iv !== 'string' || envelope.iv.length !== 16 || typeof envelope.ciphertext !== 'string') throw new Error('drive');
+    const bytes = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+    const iv = bytes(envelope.iv);
+    if (iv.length !== 12) throw new Error('drive');
+    const context = t + '\n' + n;
+    const material = await crypto.subtle.sign('HMAC', hmac, encoder.encode('response-key\n' + context));
+    const responseKey = await crypto.subtle.importKey('raw', material, 'AES-GCM', false, ['decrypt']);
+    const clear = await crypto.subtle.decrypt({name:'AES-GCM', iv, additionalData:encoder.encode(envelope.format + '\n' + context)},
+      responseKey, bytes(envelope.ciphertext));
+    return checkDriveResult(JSON.parse(new TextDecoder().decode(clear)));
+  }
+
+  async function cacheKey() {
+    const bytes = await crypto.subtle.digest('SHA-256', encoder.encode('hc-private-drive-cache-v1\n' + loadedKey));
+    return crypto.subtle.importKey('raw', bytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
+  }
+
+  async function saveDriveCache(result) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const cipher = await crypto.subtle.encrypt({name:'AES-GCM', iv}, await cacheKey(), encoder.encode(JSON.stringify(result)));
+    const bytes = new Uint8Array(cipher);
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += 8192) parts.push(String.fromCharCode(...bytes.subarray(i, i + 8192)));
+    localStorage.setItem(cacheName, JSON.stringify({iv:Array.from(iv), data:btoa(parts.join(''))}));
+  }
+
+  async function restoreDriveCache() {
+    const cached = JSON.parse(localStorage.getItem(cacheName));
+    if (!cached) return;
+    const cipher = Uint8Array.from(atob(cached.data), c => c.charCodeAt(0));
+    const clear = await crypto.subtle.decrypt({name:'AES-GCM', iv:new Uint8Array(cached.iv)}, await cacheKey(), cipher);
+    useDriveResult(checkDriveResult(JSON.parse(new TextDecoder().decode(clear))));
   }
 
   async function applyResponse(source) {
     if (source !== lastResponse || !snapshot) {
       let data = JSON.parse(source);
       if (data?.format === 'hc-monitor-encrypted-v1') data = await window.MonitorAccess.open(data);
-      snapshot = validate(data);
+      validate(data);
       lastResponse = source;
+      if (driveSource && !(Date.parse(data.updatedAt) > Date.parse(driveSource.created) &&
+          Date.parse(data.updatedAt) > (Date.parse(snapshot.updatedAt) || 0))) return;
+      driveSource = null;
+      snapshot = data;
       paintSection();
     }
+    if (driveSource || driveCheckFailed) return;
     showStamp();
   }
 
@@ -866,10 +949,17 @@ html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1
     busy = true;
     refreshButton.disabled = true;
     records.setAttribute('aria-busy', String(!snapshot));
-    if (!snapshot || manual) setSync('Обновление…', 'loading');
+    const fromDrive = manual && mode === 'pages';
+    if (!snapshot || manual) setSync(fromDrive ? 'Проверяем Google Диск…' : 'Обновление…', 'loading');
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
+    const timer = setTimeout(() => controller.abort(), fromDrive ? 120000 : 15000);
     try {
+      if (fromDrive) {
+        const result = await fetchDrive(controller.signal);
+        useDriveResult(result);
+        try { await saveDriveCache(result); } catch { /* Private browsing can disable local storage. */ }
+        return;
+      }
       const path = mode === 'live' ? location.pathname.replace(/\/$/, '') + '/data.json' : './data.json';
       const response = await fetch(path, {cache:'no-store', signal:controller.signal});
       if (!response.ok) throw new Error(response.status === 404 ? 'missing' : 'connection');
@@ -881,6 +971,10 @@ html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1
       if (error.message === 'access-link') {
         setSync('Нужна личная ссылка', 'locked');
         if (!snapshot) showPlaceholder('Откройте полную личную ссылку, чтобы увидеть свои данные.');
+      } else if (fromDrive) {
+        driveCheckFailed = true;
+        setSync('Не удалось проверить Google Диск', 'error');
+        if (!snapshot) showPlaceholder('Проверьте подключение и повторите обновление.');
       } else if (waiting) {
         setSync('Ожидаем выгрузку', 'waiting');
         showPlaceholder('Данные появятся после первой выгрузки.');
@@ -898,6 +992,9 @@ html[data-section="tasks"] .overview { position: absolute; width: 1px; height: 1
 
   async function start() {
     selectFromLocation();
+    if (mode === 'pages' && loadedKey) {
+      try { await restoreDriveCache(); } catch { /* Fall back to the published snapshot. */ }
+    }
     const embedded = byId('monitor-data')?.textContent.trim();
     refreshButton.hidden = mode === 'snapshot';
     if (embedded) {
